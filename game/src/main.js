@@ -317,10 +317,10 @@ const sfx={find(){tone(880,0,.18);tone(1318,.09,.28);},wrong(){tone(196,0,.22,'t
 const DIFFS={Relaxed:{time:0,hints:5,label:'Relaxed · no clock'},Normal:{time:240,hints:3,label:'Normal · 4:00'},Expert:{time:150,hints:1,label:'Expert · 2:30'}};
 let difficulty='Normal';
 let stars={};try{stars=JSON.parse(localStorage.getItem('twin-lanterns-stars')||'{}');}catch(e){}
-const G={screen:'menu',scene:0,found:new Set(),mistakes:0,hintsLeft:3,score:0,streak:0,timeLeft:240,elapsed:0,paused:false,msg:'',msgT:0,hintIdx:-1,hintT:0,wrongMark:null,foundAnim:{},cross:{panel:0,x:300,y:264,active:false},mouse:{x:-99,y:-99,panel:-1,sx:0,sy:0},shake:0,lastTick:performance.now()};
+const G={screen:'menu',scene:0,found:new Set(),mistakes:0,hintsLeft:3,score:0,streak:0,timeLeft:240,elapsed:0,paused:false,msg:'',msgT:0,hintIdx:-1,hintT:0,wrongMark:null,foundAnim:{},toast:null,cross:{panel:0,x:300,y:264,active:false},mouse:{x:-99,y:-99,panel:-1,sx:0,sy:0},shake:0,lastTick:performance.now()};
 function announce(s){statusEl.textContent=s;}
 function startScene(i){
- G.scene=i;G.found=new Set();G.mistakes=0;G.streak=0;G.elapsed=0;G.paused=false;G.hintIdx=-1;G.wrongMark=null;G.foundAnim={};
+ G.scene=i;G.found=new Set();G.mistakes=0;G.streak=0;G.elapsed=0;G.paused=false;G.hintIdx=-1;G.wrongMark=null;G.foundAnim={};G.toast=null;
  const d=DIFFS[difficulty];G.hintsLeft=d.hints;G.timeLeft=d.time;G.screen='play';
  G.msg='Find 8 differences — click either picture!';G.msgT=3.2;announce(SCENES[i].name+': find 8 differences');
 }
@@ -346,6 +346,7 @@ function markAt(panel,sx,sy){
      G.found.add(i);G.foundAnim[i]=performance.now();G.streak++;
      const pts=100+(G.streak-1)*25;G.score+=pts;
      G.msg=`Found it! +${pts}  ·  ${remaining()} remaining`;G.msgT=2.2;sfx.find();
+     G.toast={text:remaining()===0?'Found it — that was the last one!':`Found it! ${remaining()} to go`,panel,x:sx,y:sy,t:performance.now()};
      announce('Difference found. '+remaining()+' remaining');
      if(G.hintIdx===i)G.hintIdx=-1;
      if(remaining()===0)setTimeout(winScene,650);
@@ -400,6 +401,26 @@ function drawMarkers(panelX,now){
    const d=diffs[G.hintIdx],pulse=34+Math.sin(now/140)*9;
    ctx.save();ctx.beginPath();ctx.arc(panelX+d[0],PANEL_Y+d[1],pulse,0,TAU);ctx.strokeStyle='rgba(255,190,40,.95)';ctx.lineWidth=6;ctx.setLineDash([12,9]);ctx.stroke();ctx.restore();
  } else if(G.hintIdx>=0&&now-G.hintT>=2600)G.hintIdx=-1;
+}
+// Brief pill that floats up from a just-found difference, then fades out.
+// Only markAt() raises it, so the staged ?shot= scenes never show one.
+function drawFoundToast(now){
+ if(!G.toast||shot)return;
+ const age=(now-G.toast.t)/1000,life=1.6;
+ if(age>life){G.toast=null;return;}
+ const alpha=Math.min(1,age/.15,(life-age)/.45);
+ const panelX=G.toast.panel?RIGHT_X:LEFT_X;
+ ctx.save();ctx.globalAlpha=alpha;
+ ctx.font='800 19px Verdana,sans-serif';
+ const w=ctx.measureText(G.toast.text).width+46;
+ const x=Math.max(24+w/2,Math.min(W-24-w/2,panelX+G.toast.x));
+ const y=Math.max(PANEL_Y+36,PANEL_Y+G.toast.y-60-age*18);
+ ctx.shadowColor='rgba(20,80,45,.4)';ctx.shadowBlur=12;ctx.shadowOffsetY=4;
+ ctx.fillStyle='#2a9d5c';rr(ctx,x-w/2,y-21,w,42,21);ctx.fill();
+ ctx.shadowColor='transparent';ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=2.5;
+ rr(ctx,x-w/2,y-21,w,42,21);ctx.stroke();
+ text(ctx,G.toast.text,x,y+1,19,'#ffffff','center',800,'Verdana');
+ ctx.restore();
 }
 function drawPlay(now){
  // backdrop
@@ -459,6 +480,7 @@ function drawPlay(now){
    circ(ctx,mx,my,3,'#e63946');
  }
  ctx.restore();
+ drawFoundToast(now);
  // message toast
  if(G.msg&&G.msgT>0){
    ctx.save();ctx.globalAlpha=Math.min(1,G.msgT);ctx.fillStyle='rgba(60,32,12,.92)';const w=ctx.measureText(G.msg).width;
